@@ -355,5 +355,5 @@ docker exec -it app-web-exemple-web-1 ls /app`
 
 **Éteindre :**  
 ```
-bashdocker-compose down
+docker-compose down
 ```
