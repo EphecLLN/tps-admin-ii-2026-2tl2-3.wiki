@@ -184,3 +184,145 @@ docker ps
 curl http://localhost:8080
 # ou http://IP:8080
 ```
+
+
+
+
+# 🛠️ Serveur DNS Autoritaire BIND (Docker)
+
+## 🔧 Désactivation du DNS système
+
+``` bash
+sudo systemctl stop systemd-resolved
+sudo systemctl disable systemd-resolved
+```
+
+------------------------------------------------------------------------
+
+## 🚀 Lancer un conteneur BIND simple
+
+``` bash
+docker run -d \
+  --name=dns \
+  -p 53:53/udp \
+  -p 53:53/tcp \
+  internetsystemsconsortium/bind9:9.18
+```
+
+Supprimer un conteneur :
+
+``` bash
+docker rm -f dns
+```
+
+------------------------------------------------------------------------
+
+## 🔍 Installer dig (test DNS)
+
+``` bash
+sudo apt install dnsutils -y
+dig @localhost www.google.com
+```
+
+------------------------------------------------------------------------
+
+## 📁 Création des fichiers de configuration
+
+### named.conf
+
+``` conf
+options {
+    directory "/var/cache/bind";
+
+    version "not currently available";
+
+    allow-query { any; };
+    allow-query-cache { none; };
+    recursion no;
+};
+
+zone "l2-3.ephec-ti.be" {
+    type master;
+    file "/etc/bind/l2-3.zone";
+    allow-transfer { none; };
+};
+```
+
+### l2-3.zone
+
+``` dns
+$TTL 86400
+@   IN  SOA ns.l2-3.ephec-ti.be. admin.l2-3.ephec-ti.be. (
+        2026031901
+        3600
+        1800
+        604800
+        86400
+)
+
+@       IN  NS  ns.l2-3.ephec-ti.be.
+ns      IN  A   91.134.137.55
+www     IN  A   91.134.137.55
+web     IN  A   91.134.137.55
+test    IN  A   91.134.137.55
+```
+
+------------------------------------------------------------------------
+
+## 🐳 Lancer BIND avec les fichiers montés
+
+``` bash
+docker run -d \
+  --name=dns \
+  -p 53:53/udp \
+  -p 53:53/tcp \
+  --mount type=bind,source=$(pwd)/named.conf,target=/etc/bind/named.conf \
+  --mount type=bind,source=$(pwd)/l2-3.zone,target=/etc/bind/l2-3.zone \
+  internetsystemsconsortium/bind9:9.18
+```
+
+------------------------------------------------------------------------
+
+## 🏗️ Construction d'une image Docker
+
+### Dockerfile
+
+``` dockerfile
+FROM internetsystemsconsortium/bind9:9.18
+
+COPY named.conf /etc/bind/named.conf
+COPY l2-3.zone /etc/bind/l2-3.zone
+
+RUN chown -R bind:bind /etc/bind/
+
+CMD ["-g", "-c", "/etc/bind/named.conf", "-u", "bind"]
+```
+
+### Build et run
+
+``` bash
+docker build -t bind-l2-3 .
+
+docker run -d \
+  --name=dns \
+  -p 53:53/udp \
+  -p 53:53/tcp \
+  bind-l2-3
+```
+
+------------------------------------------------------------------------
+
+## 🔐 DNSSEC
+
+Ajouter dans la zone dans named.conf :
+
+``` conf
+inline-signing yes;
+dnssec-policy default;
+```
+
+### Test
+
+``` bash
+dig @localhost www.l2-3.ephec-ti.be +dnssec
+```
