@@ -1,66 +1,205 @@
 # TP5 : Configuration du service web public
 
-### Mise en place de l'environnement de travail
+## Mise en place de l'environnement de travail
 
-> Documentez ou mettez à jour votre documentation concernant votre infrastructure et votre environnement de travail : quels VPS sont utilisés pour quels services?  
+### Infrastructure
 
- Nous avons utilisé le vps attribué par l'école hebergeant à la fois le service **DNS** du tp4 et le sevice **WEB** du tp5.
+| Service | VPS | IP |
+|---------|-----|----|
+| DNS (BIND9) | VPS L2-3 | 91.134.137.240 |
+| Web (nginx + php + mariadb) | VPS L2-3 | 91.134.137.240 |
 
->Pour le service Web en particulier : quelle organisation utilisez-vous pour vos fichiers de config, sur Github et sur le VPS qui héberge le service Web?  
+### Organisation des fichiers
 
-- ~/dns/ : Contient les fichiers de zone (l2-3.zone), les clés DNSSEC (.key, .private) et le fichier signé (l2-3.zone.signed).
+**Sur GitHub :**
+tp5-web/  
+├── docker-compose.yaml  
+├── db.env  
+├── nginx.conf  
+├── php/  
+│   └── Dockerfile  
+├── html/  
+│   ├── www/  
+│   │   ├── index.html  
+│   │   └── products.php  
+│   └── blog/  
+│       └── index.html  
+└── db/  
+├── root.env  
+├── my-resolve.cnf  
+├── mysql_data/  
+└── sql/  
+└── 01_init.sql  
 
-- ~/web/ : Contient le docker-compose.yml.
+**Sur le VPS :** les fichiers sont clonés dans `/home/zdf/tp5-web/`.
 
-- ~/web/nginx/ : Configuration Nginx (nginx.conf) et Dockerfile.
-
-- ~/web/php/ : Dockerfile pour l'image PHP-FPM.
-
-- ~/web/html/ : Code source divisé en www/ (site dynamique) et blog/ (site statique).
-
-- ~/web/db/ : Script SQL d'initialisation de la base de données.
-
+---
 
 # 1. Configuration de base d'un serveur web
 
-> Documentez la première version de votre configuration Web avec : 
-- la configuration de base pour le premier site  
+## 1.1 Site statique
 
-Configuration du bloc **WWW** : Gère les requêtes pour www.l2-3.ephec-ti.be, pointe vers /var/www/html/www et traite le PHP via le container php.
+Le serveur web est basé sur **nginx 1.25** dans un container Docker.  
+La configuration de base définit un virtual host `www.l2-3.ephec-ti.be` 
+qui sert les fichiers statiques depuis `/var/www/html/www/`.
 
-Configuration du bloc **BLOG** : Gère blog.l2-3.ephec-ti.be, pointe vers /var/www/html/blog pour du contenu statique.
-- le Virtual Hosting  
+**`nginx.conf` :**
+```nginx
+events {}
+http {
+    server {
+        listen 80;
+        server_name www.l2-3.ephec-ti.be;
+        root /var/www/html/www;
+        index index.html;
+    }
+}
+```
 
-Le Virtual Hosting est géré via des blocs server basés sur le server_name.
-- la configuration des logs.  
+**`html/www/index.html` :**
+```html
+<h1>Groupe L2-3 - WoodyToys</h1>
+```
 
-Les logs sont gérés par Docker. On peut les consulter via docker compose logs -f web. Nginx envoie par défaut ses flux access et error vers la sortie standard du container.  
+**Validation :**
+```bash
+curl http://www.l2-3.ephec-ti.be
+# Résultat : <h1>Groupe L2-3 - WoodyToys</h1>
+```
 
-- Preuve de fonctionnement:  
+## 1.2 Virtual Hosting
 
-Accès réussi à http://blog.l2-3.ephec-ti.be montrant le message "Hello World" ou le contenu du blog.  
-Terminal montrant docker ps avec le container web actif sur le port 80.
+Un second virtual host `blog.l2-3.ephec-ti.be` a été ajouté dans la 
+même configuration nginx. Un enregistrement CNAME dans la zone DNS 
+fait pointer `blog` vers `www.l2-3.ephec-ti.be`.
 
+**Ajout dans `nginx.conf` :**
+```nginx
+server {
+    listen 80;
+    server_name blog.l2-3.ephec-ti.be;
+    root /var/www/html/blog;
+    index index.html;
+}
+```
 
+**`html/blog/index.html` :**
+```html
+<html><body><h1>Bienvenue sur mon BLOG (Groupe L2-3)</h1></body></html>
+```
 
+**Validation :**
+```bash
+curl http://blog.l2-3.ephec-ti.be
+# Résultat : <html><body><h1>Bienvenue sur mon BLOG (Groupe L2-3)</h1></body></html>
+```
+
+## 1.3 Configuration des logs
+
+Un format de log personnalisé a été défini pour identifier le virtual 
+host concerné par chaque requête. Cela est essentiel dans un contexte 
+Docker où tous les logs sont centralisés sur stdout.
+
+**Ajout dans `nginx.conf` :**
+```nginx
+log_format log_per_virtualhost '[$host] $remote_addr [$time_local] 
+    $status "$request" $body_bytes_sent';
+access_log /dev/stdout log_per_virtualhost;
+```
+
+**Validation :**
+```bash
+docker logs -f web
+# Exemple de log : [www.l2-3.ephec-ti.be] 91.134.137.240 
+# [05/Apr/2026:15:20:35 +0000] 200 "GET / HTTP/1.1" 896
+```
+
+---
 
 # 2. Site web dynamique
 
-> Documentez la mise en oeuvre de votre site web dynamique.  
+## 2.1 Architecture
 
-Le site dynamique utilise une architecture LEMP (Linux, Nginx, MariaDB, PHP) entièrement containerisée.
-- PHP-FPM communique avec Nginx via le protocole FastCGI sur le port 9000.
-- MariaDB stocke les données de WoodyToys, initialisées via le fichier woodytoys.sql
-> Rédigez une procédure de validation et les scenario qu'elle comporte.  
-- Résolution DNS : Vérifier que nslookup www.l2-3.ephec-ti.be renvoie l'IP du VPS.
-- Accessibilité Web : Charger http://www.l2-3.ephec-ti.be/products.php dans un navigateur.
-- Intégrité des données : Vérifier que la liste des produits s'affiche (prouve la connexion PHP -> DB).
-- DNSSEC : Vérifier la signature de la zone avec dnssec-signzone et la présence du fichier .signed.
-> Appliquez votre procédure de validation à votre configuration et prouvez, via quelques screenshots bien choisis et soigneusement expliqués, que chaque élément fonctionne comme attendu.  
+Le site dynamique repose sur trois containers :
 
-> Documentez votre déploiement Docker Compose, et vérifiez, via la même procédure de validation que plus haut, que tout fonctionne de la même manière qu'à l'étape précédente.  
-- Preuve de fonctionnement:
+| Container | Image | Rôle |
+|-----------|-------|------|
+| `web` | nginx:1.25 | Serveur web, reverse proxy vers PHP |
+| `php_new` | php:8.3-fpm + mysqli | Exécution des scripts PHP |
+| `db` | mariadb:11.1 | Base de données |
 
-Le catalogue WoodyToys affiché dans le navigateur via l'URL finale.  
+## 2.2 Base de données
 
-Résultat de la commande docker compose ps montrant les 3 services (db, php, web) en état "Up".
+La DB `woodytoys` contient une table `products` avec les colonnes 
+`id`, `product_name`, `product_price`. Elle est initialisée 
+automatiquement au démarrage via le script `01_init.sql`.
+
+Un utilisateur `wt-user` est créé avec des droits limités en SELECT 
+uniquement sur la DB `woodytoys`, et uniquement depuis le container `php_new` 
+(principe du moindre privilège).
+```sql
+CREATE USER IF NOT EXISTS 'wt-user'@'php_new' IDENTIFIED BY 'wt-pwd';
+GRANT SELECT ON woodytoys.* TO 'wt-user'@'php_new';
+```
+
+## 2.3 Script PHP
+
+Le script `products.php` se connecte à la DB via les variables 
+d'environnement définies dans `db.env`, ce qui évite de hardcoder 
+les credentials dans le code.
+```php
+$dbname = getenv('MARIADB_DATABASE');
+$dbuser = getenv('MARIADB_USER');
+$dbpass = getenv('MARIADB_PASSWORD');
+$dbhost = getenv('MARIADB_HOST');
+$connect = mysqli_connect($dbhost, $dbuser, $dbpass, $dbname);
+```
+
+## 2.4 Docker Compose
+
+Docker Compose permet de lancer l'ensemble des containers en une 
+seule commande, et fournit une résolution de noms entre containers 
+(on utilise le nom du container au lieu de son IP).
+
+Deux réseaux sont définis pour isoler la DB :
+- `dmz` : nginx ↔ php
+- `db_net` : php ↔ db
+
+Ainsi, nginx n'a **aucun accès réseau direct** à la DB.
+
+## 2.5 Procédure de validation
+
+### Scénario 1 — Site statique www
+```bash
+curl http://www.l2-3.ephec-ti.be
+# Attendu : <h1>Groupe L2-3 - WoodyToys</h1>
+```
+
+### Scénario 2 — Site blog
+```bash
+curl http://blog.l2-3.ephec-ti.be
+# Attendu : <h1>Bienvenue sur mon BLOG (Groupe L2-3)</h1>
+```
+
+### Scénario 3 — Page dynamique PHP + DB
+```bash
+curl https://www.l2-3.ephec-ti.be/products.php
+# Attendu : tableau HTML avec les produits WoodyToys
+```
+
+### Scénario 4 — Isolation réseau
+```bash
+# php peut joindre db
+docker exec php_new ping -c 2 db
+
+# nginx ne peut PAS joindre db
+docker exec web ping -c 2 db
+# Attendu : Name or service not known
+```
+
+### Résultats obtenus
+
+Tous les scénarios ont été validés avec succès :
+- Les deux sites sont accessibles
+- `products.php` affiche bien les 3 produits depuis la DB
+- `web` ne peut pas joindre `db` directement (isolation réseau confirmée)
