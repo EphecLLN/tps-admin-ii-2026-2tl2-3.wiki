@@ -1,205 +1,192 @@
-# TP5 : Configuration du service web public
+# TP5 : Configuration du service web public  
+## Mise en place de l'environnement de travail  
+### Infrastructure :  
+- **VPS utilisé** : vps-8133291d (IP: 91.134.137.240).  
+- **Services** : Ce VPS centralise actuellement le serveur Web (Nginx), l'interprète PHP-FPM et le serveur de base de données (MariaDB). Le service DNS (BIND9) tourne également sur cette machine (ou sur un VPS secondaire selon la répartition de votre groupe).  
+### Organisation des fichiers :
+Sur le VPS, tout est centralisé dans le répertoire /home/debian/web pour faciliter la gestion des volumes Docker :  
+- ```docker-compose.yaml :``` Fichier maître d'orchestration.  
+- ```nginx/nginx.conf :``` Configuration des Virtual Hosts et du format de log.  
+- ```php/Dockerfile :``` Image personnalisée basée sur php:8.3-fpm avec l'extension mysqli.  
+- ```html/www/``` et ```html/blog/``` : Dossiers racines contenant les fichiers ```.html``` et ```.php```  
+- ```.mysql/woodytoys.sql :``` Script d'initialisation de la base de données.  
 
-## Mise en place de l'environnement de travail
+Sur **GitHub**, nous suivons la même structure pour permettre un déploiement rapide via un simple ```git pull```.  
 
-### Infrastructure
-
-| Service | VPS | IP |
-|---------|-----|----|
-| DNS (BIND9) | VPS L2-3 | 91.134.137.240 |
-| Web (nginx + php + mariadb) | VPS L2-3 | 91.134.137.240 |
-
-### Organisation des fichiers
-
-**Sur GitHub :**
-tp5-web/  
-├── docker-compose.yaml  
-├── db.env  
-├── nginx.conf  
-├── php/  
-│   └── Dockerfile  
-├── html/  
-│   ├── www/  
-│   │   ├── index.html  
-│   │   └── products.php  
-│   └── blog/  
-│       └── index.html  
-└── db/  
-├── root.env  
-├── my-resolve.cnf  
-├── mysql_data/  
-└── sql/  
-└── 01_init.sql  
-
-**Sur le VPS :** les fichiers sont clonés dans `/home/zdf/tp5-web/`.
-
----
-
-# 1. Configuration de base d'un serveur web
-
-## 1.1 Site statique
-
-Le serveur web est basé sur **nginx 1.25** dans un container Docker.  
-La configuration de base définit un virtual host `www.l2-3.ephec-ti.be` 
-qui sert les fichiers statiques depuis `/var/www/html/www/`.
-
-**`nginx.conf` :**
-```nginx
-events {}
+## 1. Configuration de base d'un serveur web  
+### Configuration et Virtual Hosting
+Nous utilisons Nginx pour héberger deux sites sur une seule adresse IP. Le tri se fait via le header ```Host``` de la requête HTTP.Extrait de la configuration Nginx (```nginx.conf```) :
+```
 http {
+    # Format de log personnalisé pour identifier le Virtual Host
+    log_format log_per_virtualhost '[$host] $remote_addr [$time_local] $status "$request" $body_bytes_sent';
+    access_log /dev/stdout log_per_virtualhost;
+
     server {
         listen 80;
         server_name www.l2-3.ephec-ti.be;
-        root /var/www/html/www;
+        root /var/www/html/www/;
+        index index.html index.php;
+
+        location ~* \.php$ {
+            fastcgi_pass php:9000;
+            include fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        }
+    }
+
+    server {
+        listen 80;
+        server_name blog.l2-3.ephec-ti.be;
+        root /var/www/html/blog/;
         index index.html;
     }
 }
 ```
+### Preuves de fonctionnement
+- **Logs** : En lançant docker logs -f web, on voit apparaître [www.l2-3.ephec-ti.be] ou [blog.l2-3.ephec-ti.be] devant chaque ligne, confirmant que le format de log personnalisé fonctionne.  
+- **Navigation** : L'accès aux deux URLs affiche des contenus différents bien que pointant vers la même IP.
 
-**`html/www/index.html` :**
-```html
-<h1>Groupe L2-3 - WoodyToys</h1>
+## 2. Site web dynamique
+### Mise en œuvre
+Le site dynamique permet d'afficher le catalogue WoodyToys.
+1. **Base de données** : Un container MariaDB stocke les produits.
+2. **Traitement** : Un container PHP traite les requêtes FastCGI envoyées par Nginx.
+3. **Affichage** : Le script products.php effectue une requête SQL et génère le tableau HTML.
+### Procédure de validation
+|   Scénario | Action | Résultat attendu |
+| :--------------- |:---------------:|:---------------:|
+| Test PHP pur |  Accéder à www.../info.php| Affiche la page phpinfo(). Confirme la liaison Nginx-PHP.
+| Test Liaison DB | Accéder à www.../products.php | Affiche le tableau avec "Set de 100 cubes", "Yoyo", etc. Confirme la liaison PHP-DB.
+| Test Injection | Ajouter un produit en DB via CLI | Le nouveau produit apparaît instantanément sur la page web.
+
+### Déploiement Docker Compose
+Le fichier ```docker-compose.yaml``` automatise le réseau et la résolution de noms. Dans le script PHP, nous n'utilisons plus l'IP mais le nom du service : ```$dbhost = 'db';```.  
+**Vérification** : Une fois le ```docker-compose up -d``` exécuté, la procédure de validation ci-dessus est appliquée avec succès. Le catalogue s'affiche sans erreur de connexion.
+
+## Liste des manipulations (Checklist de reconstruction)
+###  Préparation de l'arborescence
 ```
-
-**Validation :**
-```bash
-curl http://www.l2-3.ephec-ti.be
-# Résultat : <h1>Groupe L2-3 - WoodyToys</h1>
+mkdir -p ~/web/nginx ~/web/php ~/web/html/www ~/web/html/blog ~/web/mysql
+cd ~/web
 ```
+### Configuration de PHP (avec MySQLi)
+Création du fichier php/Dockerfile :
+```
+FROM php:8.3-fpm
+RUN docker-php-ext-install mysqli
+```
+### Configuration de Nginx (Virtual Hosts)
+Création du fichier nginx/nginx.conf :
+```
+events {}
+http {
+    log_format log_per_virtualhost '[\$host] \$remote_addr [\$time_local] \$status "\$request" \$body_bytes_sent';
+    access_log /dev/stdout log_per_virtualhost;
 
-## 1.2 Virtual Hosting
+    server {
+        listen 80;
+        server_name www.l2-3.ephec-ti.be;
+        root /var/www/html/www/;
+        index index.html index.php;
 
-Un second virtual host `blog.l2-3.ephec-ti.be` a été ajouté dans la 
-même configuration nginx. Un enregistrement CNAME dans la zone DNS 
-fait pointer `blog` vers `www.l2-3.ephec-ti.be`.
+        location ~* \.php\$ {
+            fastcgi_pass php:9000;
+            include fastcgi_params;
+            fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
+        }
+    }
 
-**Ajout dans `nginx.conf` :**
-```nginx
-server {
-    listen 80;
-    server_name blog.l2-3.ephec-ti.be;
-    root /var/www/html/blog;
-    index index.html;
+    server {
+        listen 80;
+        server_name blog.l2-3.ephec-ti.be;
+        root /var/www/html/blog/;
+        index index.html;
+    }
 }
 ```
-
-**`html/blog/index.html` :**
-```html
-<html><body><h1>Bienvenue sur mon BLOG (Groupe L2-3)</h1></body></html>
+### Création des pages Web (HTML/PHP)
+Création des fichiers de base :
 ```
+# Page du Blog
+echo "<h1>Bienvenue sur le Blog du Groupe L2-3</h1>" > html/blog/index.html
 
-**Validation :**
-```bash
-curl http://blog.l2-3.ephec-ti.be
-# Résultat : <html><body><h1>Bienvenue sur mon BLOG (Groupe L2-3)</h1></body></html>
+# Page d'accueil WWW
+echo "<h1>Site Officiel WoodyToys - Groupe L2-3</h1>" > html/www/index.html
+
+# Script de test PHP (V1)
+echo "<?php phpinfo(); ?>" > html/www/info.php
 ```
-
-## 1.3 Configuration des logs
-
-Un format de log personnalisé a été défini pour identifier le virtual 
-host concerné par chaque requête. Cela est essentiel dans un contexte 
-Docker où tous les logs sont centralisés sur stdout.
-
-**Ajout dans `nginx.conf` :**
-```nginx
-log_format log_per_virtualhost '[$host] $remote_addr [$time_local] 
-    $status "$request" $body_bytes_sent';
-access_log /dev/stdout log_per_virtualhost;
+### Mettre dans html/php/products.php
 ```
-
-**Validation :**
-```bash
-docker logs -f web
-# Exemple de log : [www.l2-3.ephec-ti.be] 91.134.137.240 
-# [05/Apr/2026:15:20:35 +0000] 200 "GET / HTTP/1.1" 896
+<html><body><h1>Catalogue WoodyToys</h1>
+<?php
+\$dbhost = 'db'; \$dbuser = 'root'; \$dbpass = 'mypass'; \$dbname = 'woodytoys';
+\$conn = mysqli_connect(\$dbhost, \$dbuser, \$dbpass, \$dbname);
+\$result = mysqli_query(\$conn, "SELECT id, product_name, product_price FROM products");
+echo "<table border='1'><tr><th>ID</th><th>Nom</th><th>Prix</th></tr>";
+while(\$row = mysqli_fetch_array(\$result)) {
+    printf("<tr><td>%s</td><td>%s</td><td>%s €</td></tr>", \$row[0], \$row[1], \$row[2]);
+}
+echo "</table>";
+?>
+</body></html>
 ```
-
----
-
-# 2. Site web dynamique
-
-## 2.1 Architecture
-
-Le site dynamique repose sur trois containers :
-
-| Container | Image | Rôle |
-|-----------|-------|------|
-| `web` | nginx:1.25 | Serveur web, reverse proxy vers PHP |
-| `php_new` | php:8.3-fpm + mysqli | Exécution des scripts PHP |
-| `db` | mariadb:11.1 | Base de données |
-
-## 2.2 Base de données
-
-La DB `woodytoys` contient une table `products` avec les colonnes 
-`id`, `product_name`, `product_price`. Elle est initialisée 
-automatiquement au démarrage via le script `01_init.sql`.
-
-Un utilisateur `wt-user` est créé avec des droits limités en SELECT 
-uniquement sur la DB `woodytoys`, et uniquement depuis le container `php_new` 
-(principe du moindre privilège).
-```sql
-CREATE USER IF NOT EXISTS 'wt-user'@'php_new' IDENTIFIED BY 'wt-pwd';
-GRANT SELECT ON woodytoys.* TO 'wt-user'@'php_new';
+### Script SQL d'initialisation
+Création du fichier mysql/woodytoys.sql :
 ```
-
-## 2.3 Script PHP
-
-Le script `products.php` se connecte à la DB via les variables 
-d'environnement définies dans `db.env`, ce qui évite de hardcoder 
-les credentials dans le code.
-```php
-$dbname = getenv('MARIADB_DATABASE');
-$dbuser = getenv('MARIADB_USER');
-$dbpass = getenv('MARIADB_PASSWORD');
-$dbhost = getenv('MARIADB_HOST');
-$connect = mysqli_connect($dbhost, $dbuser, $dbpass, $dbname);
+CREATE DATABASE IF NOT EXISTS woodytoys;
+USE woodytoys;
+CREATE TABLE IF NOT EXISTS products (
+    id mediumint(8) unsigned NOT NULL auto_increment,
+    product_name varchar(255) default NULL,
+    product_price varchar(255) default NULL,
+    PRIMARY KEY (id)
+);
+INSERT INTO products (product_name,product_price) VALUES 
+("Set de 100 cubes multicolores","50"),
+("Yoyo","10"),
+("Circuit de billes","75"),
+("Arc à flèches","20"),
+("Maison de poupées","150");
 ```
-
-## 2.4 Docker Compose
-
-Docker Compose permet de lancer l'ensemble des containers en une 
-seule commande, et fournit une résolution de noms entre containers 
-(on utilise le nom du container au lieu de son IP).
-
-Deux réseaux sont définis pour isoler la DB :
-- `dmz` : nginx ↔ php
-- `db_net` : php ↔ db
-
-Ainsi, nginx n'a **aucun accès réseau direct** à la DB.
-
-## 2.5 Procédure de validation
-
-### Scénario 1 — Site statique www
-```bash
-curl http://www.l2-3.ephec-ti.be
-# Attendu : <h1>Groupe L2-3 - WoodyToys</h1>
+### Le fichier Docker Compose
+Création du fichier docker-compose.yaml à la racine (~/web/) :
 ```
+services:
+  db:
+    image: mariadb
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: mypass
+      MYSQL_DATABASE: woodytoys
+    volumes:
+      - ./mysql:/docker-entrypoint-initdb.d # Injection auto au premier démarrage
 
-### Scénario 2 — Site blog
-```bash
-curl http://blog.l2-3.ephec-ti.be
-# Attendu : <h1>Bienvenue sur mon BLOG (Groupe L2-3)</h1>
+  php:
+    build: ./php
+    restart: always
+    volumes:
+      - ./html:/var/www/html
+
+  web:
+    image: nginx
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./html:/var/www/html
+    depends_on:
+      - php
+      - db
 ```
-
-### Scénario 3 — Page dynamique PHP + DB
-```bash
-curl https://www.l2-3.ephec-ti.be/products.php
-# Attendu : tableau HTML avec les produits WoodyToys
+### Lancement final
+Pour tout démarrer, il faut taper simplement :
 ```
-
-### Scénario 4 — Isolation réseau
-```bash
-# php peut joindre db
-docker exec php_new ping -c 2 db
-
-# nginx ne peut PAS joindre db
-docker exec web ping -c 2 db
-# Attendu : Name or service not known
+docker compose up -d --build
 ```
-
-### Résultats obtenus
-
-Tous les scénarios ont été validés avec succès :
-- Les deux sites sont accessibles
-- `products.php` affiche bien les 3 produits depuis la DB
-- `web` ne peut pas joindre `db` directement (isolation réseau confirmée)
+Note importante : Si la base de données ne s'est pas remplie automatiquement via le dossier initdb.d, force l'injection avec cette commande :
+```
+docker exec -i web-db-1 mysql -u root -pmypass woodytoys < mysql/woodytoys.sql
+```
