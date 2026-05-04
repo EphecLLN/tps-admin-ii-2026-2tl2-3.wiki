@@ -244,7 +244,7 @@ En envoyant un mail de user1 vers user2, les logs montrent :
 amavis: Passed CLEAN {RelayedInbound}, Hits: 0.523
 ```
 
-Score très bas (0.523) → mail propre, non identifié comme spam ✅
+Score très bas (0.523) → mail propre, non identifié comme spam
 
 ### Validation avec un mail suspect
 
@@ -256,7 +256,7 @@ XJS*C4JDBQADN1.NSBN3*2IDNEN*GTUBE-STANDARD-ANTI-UBE-TEST-EMAIL*C.34X
 
 Ce contenu est reconnu par tous les filtres anti-spam et devrait générer un score élevé, déplaçant le mail dans le dossier Junk (selon la configuration `SPAMASSASSIN_SPAM_TO_INBOX=1` et `MOVE_SPAM_TO_JUNK=1`).
 
-# 📋 MÉMO — TP7 : Toutes les commandes du début à la fin
+# MÉMO — TP7 : Toutes les commandes du début à la fin
 
 ## Étape 1 — Préparer le DNS
 
