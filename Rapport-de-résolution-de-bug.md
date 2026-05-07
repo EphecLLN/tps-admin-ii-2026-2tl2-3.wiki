@@ -8,10 +8,10 @@
 
 ## 1. Retour sur la reproduction du bug
 
-Lorsque j'ai cloné le dossier sur mon vps, j'ai simplement suivi les étapes données dans le bug report et cela m'a conduit au mesage d'erreur affiché sur le site ``www.l2-6.ephec-ti.be/products.php``. La procédure donnée par le groupe auteur du bug était suffisante.
+Lorsque j'ai cloné le dossier sur mon vps, j'ai simplement suivi les étapes données dans le bug report et cela m'a conduit au message d'erreur affiché sur la page ``products.php``. La procédure donnée par le groupe auteur du bug était suffisante.
 ## 2. Analyse du problème
 ### Visualisation du problème  
-Comme indiquer dans l'issue du repository, j'ai été voir le site: ``https://www.l2-6.ephec-ti.be/products.php`` et effectivement il y avait une erreur. C'est alors que j'ai compris qu'il y avait belle et bien un problème:
+Comme indiquer dans l'issue du repository, j'ai été voir la page: ``products.php`` et effectivement il y avait une erreur. C'est alors que j'ai compris qu'il y avait belle et bien un problème:
 ```
 Catalogue WoodyToys
 
@@ -58,7 +58,6 @@ J'ai tenté d'utilisé ``Netstat`` sur les containers ``PHP`` et ``MariaDB``.
 - **Constatation**: Il y a bien un établissement de connexion réussi avec la base de donnée grâce au message ``ESTABLISH`` et Nous avons bien l'ip de la DB avec le bon port.
 
 ## Affichage dans le navigateur
-- **Commande**: https://www.l2-6.ephec-ti.be/products.php  
 - **Résultat attendu**: Affichage des produits dans le navigateur
-- **Preuve**: ![Nav](https://github.com/EphecLLN/tps-admin-ii-2026-2tl2-3/blob/main/img/Capture%20d%E2%80%99%C3%A9cran%20CatalogueWoodytoys.png)  
+- **Preuve**: ![Nav](https://github.com/EphecLLN/tps-admin-ii-2026-2tl2-3/blob/main/img/Capture%20d%E2%80%99%C3%A9cran%202026-05-08%20004934.png)  
 - **Constatation**: Le catalogue s'affiche bien.
