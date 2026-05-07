@@ -4,6 +4,7 @@
 - Nom du groupe : 2tl2-3
 - Auteurs du rapport : Daniel Gokalp Louis Roger Diego Ducamp
 - https://github.com/RayanKLEBOSS/Exercice-de-Bug-report/issues/1
+- Utilisation de l'IA: Correction de faute d'orthographe.
 
 ## 1. Retour sur la reproduction du bug
 
