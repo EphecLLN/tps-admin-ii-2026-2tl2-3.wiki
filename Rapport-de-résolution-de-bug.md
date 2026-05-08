@@ -59,5 +59,5 @@ J'ai tenté d'utilisé ``Netstat`` sur les containers ``PHP`` et ``MariaDB``.
 
 ## Affichage dans le navigateur
 - **Résultat attendu**: Affichage des produits dans le navigateur
-- **Preuve**: ![Nav](https://github.com/EphecLLN/tps-admin-ii-2026-2tl2-3/blob/main/img/Capture%20d%E2%80%99%C3%A9cran%202026-05-08%20004934.png)  
+- **Preuve**: ![Nav](https://github.com/EphecLLN/tps-admin-ii-2026-2tl2-3/blob/main/img/SIte-ProductsPHP.png)  
 - **Constatation**: Le catalogue s'affiche bien.
